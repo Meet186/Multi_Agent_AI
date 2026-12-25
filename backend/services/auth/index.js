@@ -11,6 +11,8 @@ app.use("/",router);
 app.get("/", (req, res) => {
   res.send("auth server is running");
 });
+
+app.get("/home")
 app.listen(PORT, () => {
   console.log(`auth server is running on port ${PORT}`);
   connectDB();
