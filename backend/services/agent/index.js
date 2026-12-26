@@ -1,6 +1,7 @@
 import express from "express";
 import dotenv from "dotenv";
 import connectDB from "./config/db.js";
+import router from "./routes/agent.route.js";
 
 
 dotenv.config();
@@ -9,11 +10,12 @@ const app = express();
 app.use(express.json());
 
 
+app.use("/",router)
 app.get("/", (req, res) => {
   res.send("hello from agent");
 });
 
-app.get("/home")
+
 app.listen(PORT, () => {
   console.log(`agent server is running on port ${PORT}`);
   connectDB();
