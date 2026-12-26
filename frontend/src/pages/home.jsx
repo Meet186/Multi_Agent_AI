@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { signInWithPopup } from "firebase/auth";
+import { signInWithPopup, signOut } from "firebase/auth";
 import { auth, googleProvider } from "../utils/firebase";
 import api from "../utils/axios";
 import { FcGoogle } from "react-icons/fc";
@@ -7,6 +7,112 @@ import { RiRobot2Line } from "react-icons/ri";
 import { AiOutlineLoading3Quarters } from "react-icons/ai";
 import { useDispatch, useSelector } from "react-redux";
 import { setUserData } from "../redux/userSlice";
+import SideBar from "../components/SideBar";
+import ChatArea from "../components/ChatArea";
+import Artifact from "../components/Artifact";
+
+// Dashboard Component
+const Dashboard = ({ userData }) => {
+    const dispatch = useDispatch();
+    const [conversations, setConversations] = useState([
+        { id: 1, title: "Python Data Analysis", preview: "How do I analyze CSV files..." },
+        { id: 2, title: "React Component Design", preview: "Create a responsive navbar..." },
+        { id: 3, title: "Machine Learning Basics", preview: "Explain neural networks..." },
+    ]);
+    const [activeConversationId, setActiveConversationId] = useState(null);
+    const [messages, setMessages] = useState([]);
+    const [artifact, setArtifact] = useState(null);
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleNewChat = () => {
+        setActiveConversationId(null);
+        setMessages([]);
+        setArtifact(null);
+    };
+
+    const handleSelectConversation = (id) => {
+        setActiveConversationId(id);
+        // Load conversation messages here
+        setMessages([
+            { role: 'user', content: 'Hello!' },
+            { role: 'assistant', content: 'Hi! How can I help you today?' },
+        ]);
+    };
+
+    const handleSendMessage = async (message) => {
+        // Add user message
+        const newUserMessage = { role: 'user', content: message };
+        setMessages(prev => [...prev, newUserMessage]);
+        setIsLoading(true);
+
+        try {
+            // Call your agent API here
+            const response = await api.post('/api/agent', { 
+                prompt: message,
+                conversationId: activeConversationId 
+            });
+
+            // Add assistant response
+            const assistantMessage = { 
+                role: 'assistant', 
+                content: response.data.aiResponse 
+            };
+            setMessages(prev => [...prev, assistantMessage]);
+
+            // If response includes an artifact
+            if (response.data.artifact) {
+                setArtifact(response.data.artifact);
+            }
+        } catch (error) {
+            console.error('Error sending message:', error);
+            setMessages(prev => [...prev, { 
+                role: 'assistant', 
+                content: 'Sorry, I encountered an error. Please try again.' 
+            }]);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleLogout = async () => {
+        try {
+            await signOut(auth);
+            dispatch(setUserData(null));
+        } catch (error) {
+            console.error('Logout error:', error);
+        }
+    };
+
+    return (
+        <div className="flex h-screen bg-[#07080D] text-white">
+            {/* Sidebar */}
+            <SideBar
+                conversations={conversations}
+                activeConversationId={activeConversationId}
+                onNewChat={handleNewChat}
+                onSelectConversation={handleSelectConversation}
+                onLogout={handleLogout}
+            />
+
+            {/* Chat Area */}
+            <div className="flex-1">
+                <ChatArea
+                    messages={messages}
+                    onSendMessage={handleSendMessage}
+                    isLoading={isLoading}
+                />
+            </div>
+
+            {/* Artifact Panel - Conditionally rendered */}
+            {artifact && (
+                <Artifact
+                    artifact={artifact}
+                    onClose={() => setArtifact(null)}
+                />
+            )}
+        </div>
+    );
+};
 
 const Home = () => {
     const { userData } = useSelector((state) => state.user);
@@ -163,11 +269,9 @@ const Home = () => {
                 </div>
             )}
 
-            {/* After Login */}
+            {/* After Login - Main Dashboard */}
             {userData && (
-                <div className="min-h-screen bg-[#07080D] text-white">
-                    Dashboard
-                </div>
+                <Dashboard userData={userData} />
             )}
         </>
     );
