@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { signInWithPopup, signOut } from "firebase/auth";
 import { auth, googleProvider } from "../utils/firebase";
 import api from "../utils/axios";
@@ -7,6 +7,9 @@ import { RiRobot2Line } from "react-icons/ri";
 import { AiOutlineLoading3Quarters } from "react-icons/ai";
 import { useDispatch, useSelector } from "react-redux";
 import { setUserData } from "../redux/userSlice";
+import { setconversations, addconversation } from "../redux/conversationSlice";
+import { createConversation } from "../features/createConversation";
+import { getConversations } from "../features/getConversation";
 import SideBar from "../components/SideBar";
 import ChatArea from "../components/ChatArea";
 import Artifact from "../components/Artifact";
@@ -14,50 +17,105 @@ import Artifact from "../components/Artifact";
 // Dashboard Component
 const Dashboard = ({ userData }) => {
     const dispatch = useDispatch();
-    const [conversations, setConversations] = useState([
-        { id: 1, title: "Python Data Analysis", preview: "How do I analyze CSV files..." },
-        { id: 2, title: "React Component Design", preview: "Create a responsive navbar..." },
-        { id: 3, title: "Machine Learning Basics", preview: "Explain neural networks..." },
-    ]);
+    const { conversations } = useSelector((state) => state.conversation);
     const [activeConversationId, setActiveConversationId] = useState(null);
     const [messages, setMessages] = useState([]);
     const [artifact, setArtifact] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
 
-    const handleNewChat = () => {
-        setActiveConversationId(null);
+  
+    useEffect(() => {
+        const loadConversations = async () => {
+            const data = await getConversations();
+            dispatch(setconversations(data));
+        };
+        loadConversations();
+    }, [dispatch]);
+
+    // Create new conversation
+    const handleNewChat = async () => {
+        try {
+            const newConversation = await createConversation();
+            dispatch(addconversation(newConversation));
+            setActiveConversationId(newConversation._id);
+            setMessages([]);
+            setArtifact(null);
+        } catch (error) {
+            console.error('Error creating conversation:', error);
+        }
+    };
+
+    // Select existing conversation
+    const handleSelectConversation = async (id) => {
+        setActiveConversationId(id);
         setMessages([]);
         setArtifact(null);
+        
+       
+        try {
+            const response = await api.get(`/api/chat/get-messages/${id}`);
+            const loadedMessages = response.data.map(msg => ({
+                role: msg.role,
+                content: msg.content
+            }));
+            setMessages(loadedMessages.reverse());
+        } catch (error) {
+            console.error('Error loading messages:', error);
+        }
     };
 
-    const handleSelectConversation = (id) => {
-        setActiveConversationId(id);
-        // Load conversation messages here
-        setMessages([
-            { role: 'user', content: 'Hello!' },
-            { role: 'assistant', content: 'Hi! How can I help you today?' },
-        ]);
-    };
-
+    // Send message
     const handleSendMessage = async (message) => {
-        // Add user message
+       
+        if (!activeConversationId) {
+            await handleNewChat();
+            return; 
+        }
+
         const newUserMessage = { role: 'user', content: message };
         setMessages(prev => [...prev, newUserMessage]);
         setIsLoading(true);
 
         try {
-            // Call your agent API here
+            
+            await api.post('/api/chat/save-message', {
+                conversationId: activeConversationId,
+                role: 'user',
+                content: message
+            });
+
+          
             const response = await api.post('/api/agent', { 
                 prompt: message,
                 conversationId: activeConversationId 
             });
 
-            // Add assistant response
+            
             const assistantMessage = { 
                 role: 'assistant', 
                 content: response.data.aiResponse 
             };
             setMessages(prev => [...prev, assistantMessage]);
+
+   
+            await api.post('/api/chat/save-message', {
+                conversationId: activeConversationId,
+                role: 'assistant',
+                content: response.data.aiResponse
+            });
+
+           
+            const currentConv = conversations.find(c => c._id === activeConversationId);
+            if (currentConv && currentConv.title === "New Chat") {
+                const title = message.substring(0, 50); // Use first 50 chars as title
+                await api.post('/api/chat/update-conversation', {
+                    id: activeConversationId,
+                    title
+                });
+                // Refresh conversations
+                const updatedConvs = await getConversations();
+                dispatch(setconversations(updatedConvs));
+            }
 
             // If response includes an artifact
             if (response.data.artifact) {
@@ -78,6 +136,7 @@ const Dashboard = ({ userData }) => {
         try {
             await signOut(auth);
             dispatch(setUserData(null));
+            dispatch(setconversations([]));
         } catch (error) {
             console.error('Logout error:', error);
         }

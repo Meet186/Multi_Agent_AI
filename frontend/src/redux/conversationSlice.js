@@ -6,7 +6,7 @@ const conversationSlice = createSlice({
         conversations : [],
     },
     reducers : {
-       setconversation : (state,action)=>{
+       setconversations : (state,action)=>{
         state.conversations = action.payload
        },
        addconversation : (state,action)=>{
@@ -16,5 +16,5 @@ const conversationSlice = createSlice({
     }
 })
 
-export const {setconversation,addconversation} = conversationSlice.actions
+export const {setconversations,addconversation} = conversationSlice.actions
 export default conversationSlice.reducer

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import { useState } from 'react';
 import { RiRobot2Line, RiAddLine, RiMessage3Line, RiSettings4Line, RiLogoutBoxLine } from 'react-icons/ri';
 import { HiOutlineSparkles } from 'react-icons/hi2';
 
@@ -48,12 +48,12 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
           <div className="space-y-1">
             {conversations.map((conv) => (
               <button
-                key={conv.id}
-                onClick={() => onSelectConversation(conv.id)}
-                onMouseEnter={() => setHoveredId(conv.id)}
+                key={conv._id}
+                onClick={() => onSelectConversation(conv._id)}
+                onMouseEnter={() => setHoveredId(conv._id)}
                 onMouseLeave={() => setHoveredId(null)}
                 className={`group flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition-all ${
-                  activeConversationId === conv.id
+                  activeConversationId === conv._id
                     ? 'bg-white/10 shadow-sm'
                     : 'hover:bg-white/5'
                 }`}
@@ -61,17 +61,17 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
                 <RiMessage3Line 
                   size={18} 
                   className={`flex-shrink-0 ${
-                    activeConversationId === conv.id ? 'text-purple-400' : 'text-gray-500'
+                    activeConversationId === conv._id ? 'text-purple-400' : 'text-gray-500'
                   }`}
                 />
                 <div className="flex-1 overflow-hidden">
                   <p className={`truncate text-sm font-medium ${
-                    activeConversationId === conv.id ? 'text-white' : 'text-gray-300'
+                    activeConversationId === conv._id ? 'text-white' : 'text-gray-300'
                   }`}>
-                    {conv.title}
+                    {conv.title || "New Chat"}
                   </p>
                   <p className="truncate text-xs text-gray-500">
-                    {conv.preview}
+                    {new Date(conv.updatedAt || conv.createdAt).toLocaleDateString()}
                   </p>
                 </div>
               </button>
