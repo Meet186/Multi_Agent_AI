@@ -6,10 +6,12 @@ let groq;
 let gemini;
 let grok;
 const deepseekModels = new Map();
+const OPENROUTER_MAX_TOKENS = 1500;
 
 const isOpenRouterBudgetError = (error) => (
     error?.metadata?.reason === "in_flight_budget_exhausted"
     || error?.metadata?.reason === "weight_exceeds_budget"
+    || error?.metadata?.limit_source === "openrouter_credits"
 );
 
 const withGroqFallback = (model, fallbackFactory) => ({
@@ -58,13 +60,13 @@ const getGrok = () => {
         grok = new ChatOpenRouter({
             model: "x-ai/grok-4.3",
             temperature: 0.3,
-            maxTokens: 2500,
+            maxTokens: OPENROUTER_MAX_TOKENS,
         });
     }
     return grok;
 };
 
-const getDeepseek = (maxTokens = 2500) => {
+const getDeepseek = (maxTokens = OPENROUTER_MAX_TOKENS) => {
     if (!deepseekModels.has(maxTokens)) {
         deepseekModels.set(maxTokens, new ChatOpenRouter({
             model: "deepseek/deepseek-chat",
@@ -87,7 +89,7 @@ export const getModel = async (agent) => {
         case "pdfRag":
             return withGroqFallback(getDeepseek(), () => getGroq());
         case "ppt":
-            return withGroqFallback(getDeepseek(6000), () => getGroq());
+            return withGroqFallback(getDeepseek(), () => getGroq());
         case "coding":
             return withGroqFallback(getDeepseek(), () => getGroq());
         case "imageAnalyzer":

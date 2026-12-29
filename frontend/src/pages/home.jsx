@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import { signInWithPopup, signOut } from "firebase/auth";
 import { auth, googleProvider } from "../utils/firebase";
 import api from "../utils/axios";
@@ -16,6 +16,46 @@ import sendMessage from "../features/sendMessage";
 import SideBar from "../components/SideBar";
 import ChatArea from "../components/ChatArea";
 import Artifact from "../components/Artifact";
+import ChatSettings from "../components/ChatSettings";
+
+const themeOptions = ['dark', 'light'];
+const accentOptions = ['green', 'blue', 'violet', 'rose', 'amber'];
+const SELECTED_CONVERSATION_KEY = 'agentx-selected-conversation';
+
+const getStoredConversationId = () => {
+    try {
+        return window.localStorage.getItem(SELECTED_CONVERSATION_KEY);
+    } catch (error) {
+        console.error('Unable to read the selected conversation:', error);
+        return null;
+    }
+};
+
+const storeSelectedConversationId = (conversationId) => {
+    try {
+        window.localStorage.setItem(SELECTED_CONVERSATION_KEY, conversationId);
+    } catch (error) {
+        console.error('Unable to save the selected conversation:', error);
+    }
+};
+
+const clearStoredConversationId = () => {
+    try {
+        window.localStorage.removeItem(SELECTED_CONVERSATION_KEY);
+    } catch (error) {
+        console.error('Unable to clear the selected conversation:', error);
+    }
+};
+
+const readAppearancePreference = (key, options, fallback) => {
+    try {
+        const value = window.localStorage.getItem(key);
+        return options.includes(value) ? value : fallback;
+    } catch (error) {
+        console.error(`Unable to read ${key} from local storage:`, error);
+        return fallback;
+    }
+};
 
 const shouldAutoOpenArtifact = (artifact, prompt = '') => {
     const files = Array.isArray(artifact?.files) ? artifact.files : [];
@@ -45,17 +85,44 @@ const Dashboard = ({ userData }) => {
     const { conversations, selectedConversation } = useSelector((state) => state.conversation);
     const { messages } = useSelector((state) => state.message);
     const [artifact, setArtifact] = useState(null);
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+    const [theme, setTheme] = useState(() => readAppearancePreference('agentx-chat-theme', themeOptions, 'dark'));
+    const [accent, setAccent] = useState(() => readAppearancePreference('agentx-chat-accent', accentOptions, 'green'));
     const [isLoading, setIsLoading] = useState(false);
     const [thinkingActivity, setThinkingActivity] = useState('');
     const [showImageGenerationSkeleton, setShowImageGenerationSkeleton] = useState(false);
+    const hasSelectedConversationRef = useRef(false);
+
+    useEffect(() => {
+        try {
+            window.localStorage.setItem('agentx-chat-theme', theme);
+            window.localStorage.setItem('agentx-chat-accent', accent);
+        } catch (error) {
+            console.error('Unable to save chat appearance settings:', error);
+        }
+    }, [accent, theme]);
 
     // Load conversations on mount
     useEffect(() => {
+        let cancelled = false;
         const getConv = async () => {
             const data = await getConversations();
+            if (cancelled) return;
             dispatch(setconversations(data));
+            if (hasSelectedConversationRef.current || data.length === 0) return;
+
+            const storedId = getStoredConversationId();
+            const restoredConversation = data.find((conversation) => conversation._id === storedId)
+                || data[0];
+            hasSelectedConversationRef.current = true;
+            storeSelectedConversationId(restoredConversation._id);
+            dispatch(setSelectedConversation(restoredConversation));
         }
         getConv();
+        return () => {
+            cancelled = true;
+        };
     }, [dispatch])
 
     // Load messages when conversation changes
@@ -101,6 +168,8 @@ const Dashboard = ({ userData }) => {
     // Create new conversation
     const handleNewChat = async () => {
         const data = await createConversation();
+        hasSelectedConversationRef.current = true;
+        storeSelectedConversationId(data._id);
         dispatch(addconversation(data));
         dispatch(setSelectedConversation(data));
         dispatch(setMessages([]));
@@ -110,6 +179,9 @@ const Dashboard = ({ userData }) => {
     // Select existing conversation
     const handleSelectConversation = async (id) => {
         const conversation = conversations.find(c => c._id === id);
+        if (!conversation) return;
+        hasSelectedConversationRef.current = true;
+        storeSelectedConversationId(conversation._id);
         dispatch(setMessages([]));
         dispatch(setSelectedConversation(conversation));
         setArtifact(null);
@@ -130,6 +202,8 @@ const Dashboard = ({ userData }) => {
                     throw new Error("Unable to create a conversation.");
                 }
                 dispatch(addconversation(conversation));
+                hasSelectedConversationRef.current = true;
+                storeSelectedConversationId(conversation._id);
                 dispatch(setSelectedConversation(conversation));
                 visibleMessages = [];
             }
@@ -198,6 +272,7 @@ const Dashboard = ({ userData }) => {
                 'Error sending message:',
                 error.response?.data || error.message || error
             );
+            const rateLimitError = error.response?.data;
             const errorMessage = {
                 id: `local-${Date.now()}-${Math.random().toString(36).slice(2)}`,
                 role: 'assistant',
@@ -213,6 +288,8 @@ const Dashboard = ({ userData }) => {
 
     const handleLogout = async () => {
         await signOut(auth);
+        hasSelectedConversationRef.current = false;
+        clearStoredConversationId();
         dispatch(setUserData(null));
         dispatch(setconversations([]));
         dispatch(clearSelectedConversation());
@@ -220,17 +297,26 @@ const Dashboard = ({ userData }) => {
     };
 
     return (
-        <div className="flex h-screen bg-[#212121] text-white">
+        <div className="agentx-app flex h-dvh min-w-0 overflow-hidden bg-[#212121] text-white" data-theme={theme} data-chat-accent={accent}>
             <SideBar
                 conversations={conversations}
                 activeConversationId={selectedConversation?._id}
                 onNewChat={handleNewChat}
                 onSelectConversation={handleSelectConversation}
                 onLogout={handleLogout}
+                isMobileOpen={isMobileSidebarOpen}
+                onCloseMobile={() => setIsMobileSidebarOpen(false)}
+                onOpenSettings={() => {
+                    setIsSettingsOpen(true);
+                    setIsMobileSidebarOpen(false);
+                }}
                 userData={userData}
             />
             <div className="min-w-0 flex-1 overflow-hidden">
                 <ChatArea
+                    theme={theme}
+                    conversationTitle={selectedConversation?.title || 'AgentX'}
+                    onOpenSidebar={() => setIsMobileSidebarOpen(true)}
                     onSendMessage={handleSendMessage}
                     isLoading={isLoading}
                     thinkingActivity={thinkingActivity}
@@ -243,6 +329,15 @@ const Dashboard = ({ userData }) => {
                 <Artifact
                     artifact={artifact}
                     onClose={() => setArtifact(null)}
+                />
+            )}
+            {isSettingsOpen && (
+                <ChatSettings
+                    theme={theme}
+                    accent={accent}
+                    onThemeChange={setTheme}
+                    onAccentChange={setAccent}
+                    onClose={() => setIsSettingsOpen(false)}
                 />
             )}
         </div>

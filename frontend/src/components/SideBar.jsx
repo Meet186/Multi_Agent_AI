@@ -1,12 +1,25 @@
-﻿import { useState } from 'react';
-import { RiMessage3Line, RiMenuFoldLine, RiMenuUnfoldLine, RiSettings4Line, RiLogoutBoxLine } from 'react-icons/ri';
+﻿import { useEffect, useState } from 'react';
+import { RiMessage3Line, RiMenuFoldLine, RiMenuUnfoldLine, RiSettings4Line, RiLogoutBoxLine, RiCloseLine } from 'react-icons/ri';
 import { TbSquareRoundedPlus } from 'react-icons/tb';
 
-const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelectConversation, onLogout, userData }) => {
+const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelectConversation, onLogout, onOpenSettings, isMobileOpen = false, onCloseMobile, userData }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(256);
   const [isResizing, setIsResizing] = useState(false);
   const [isLogoutPromptOpen, setIsLogoutPromptOpen] = useState(false);
+
+  useEffect(() => {
+    if (isMobileOpen) setIsCollapsed(false);
+  }, [isMobileOpen]);
+
+  useEffect(() => {
+    if (!isMobileOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onCloseMobile?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, onCloseMobile]);
 
   const startResizing = (event) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -40,11 +53,23 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
 
   return (
     <>
+      {isMobileOpen && (
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-black/55 md:hidden"
+          onClick={onCloseMobile}
+          aria-label="Close navigation menu"
+        />
+      )}
       <aside
-        className={`relative flex h-full flex-shrink-0 flex-col border-r border-[#3f3f3f] bg-[#212121] ${
+        className={`${
+          isMobileOpen
+            ? 'fixed inset-y-0 left-0 z-50 flex md:relative md:inset-auto md:z-auto'
+            : 'hidden md:relative md:flex'
+        } h-full flex-shrink-0 flex-col border-r border-[#3f3f3f] bg-[#212121] ${
           isResizing ? '' : 'transition-[width] duration-200 ease-out'
         }`}
-        style={{ width: isCollapsed ? 64 : sidebarWidth }}
+        style={{ width: isMobileOpen ? 'min(18rem, calc(100vw - 3rem))' : isCollapsed ? 64 : sidebarWidth }}
       >
       
       {isCollapsed ? (
@@ -62,7 +87,10 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
 
           {/* New Chat */}
           <button
-            onClick={onNewChat}
+            onClick={() => {
+              onNewChat?.();
+              onCloseMobile?.();
+            }}
             className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#3f3f3f] bg-[#2f2f2f] text-[#ececf1] transition-colors hover:border-[#565869] hover:bg-[#3f3f3f]"
             title="New chat"
             aria-label="New chat"
@@ -75,7 +103,10 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
             {conversations.slice(0, 10).map((conv) => (
               <button
                 key={conv._id}
-                onClick={() => onSelectConversation(conv._id)}
+                onClick={() => {
+                  onSelectConversation?.(conv._id);
+                  onCloseMobile?.();
+                }}
                 className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
                   activeConversationId === conv._id
                     ? 'bg-[#2f2f2f] text-[#ececf1]'
@@ -105,7 +136,13 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
           </div>
 
           {/* Bottom Actions */}
-          <button className="flex h-10 w-10 items-center justify-center rounded-lg text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-[#ececf1]" title="Settings" aria-label="Settings">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-[#ececf1]"
+            title="Settings"
+            aria-label="Settings"
+          >
             <RiSettings4Line size={18} />
           </button>
           <button
@@ -123,20 +160,34 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
           {/* Header with Logo and Toggle */}
           <div className="flex items-center justify-between px-3 py-3">
             <button
-              onClick={onNewChat}
+              onClick={() => {
+                onNewChat?.();
+                onCloseMobile?.();
+              }}
               className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#3f3f3f] bg-[#2f2f2f] px-3 py-2 text-left text-sm font-medium text-[#ececf1] transition-colors hover:border-[#565869] hover:bg-[#3f3f3f]"
             >
               <TbSquareRoundedPlus size={20} className="flex-shrink-0 text-[#c5c5d2]" />
               <span className="truncate">New chat</span>
             </button>
 
-            <button
-              onClick={() => setIsCollapsed(true)}
-              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-[#ececf1]"
-              aria-label="Collapse sidebar"
-            >
-              <RiMenuFoldLine size={18} />
-            </button>
+            <div className="flex flex-shrink-0 items-center">
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-[#ececf1] md:hidden"
+                aria-label="Close navigation menu"
+              >
+                <RiCloseLine size={19} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(true)}
+                className="hidden h-8 w-8 items-center justify-center rounded-lg text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-[#ececf1] md:flex"
+                aria-label="Collapse sidebar"
+              >
+                <RiMenuFoldLine size={18} />
+              </button>
+            </div>
           </div>
 
           {/* Conversations List */}
@@ -150,7 +201,10 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
                 {conversations.map((conv) => (
                   <button
                     key={conv._id}
-                    onClick={() => onSelectConversation(conv._id)}
+                    onClick={() => {
+                      onSelectConversation?.(conv._id);
+                      onCloseMobile?.();
+                    }}
                     className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-all ${
                       activeConversationId === conv._id
                         ? 'bg-[#2f2f2f]'
@@ -201,11 +255,23 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
 
             {/* Settings & Logout Buttons */}
             <div className="flex items-center gap-1">
-              <button className="flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-[#ececf1]">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenSettings?.();
+                  onCloseMobile?.();
+                }}
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-[#ececf1]"
+                aria-label="Settings"
+                title="Settings"
+              >
                 <RiSettings4Line size={18} />
               </button>
               <button
-                onClick={() => setIsLogoutPromptOpen(true)}
+                onClick={() => {
+                  setIsLogoutPromptOpen(true);
+                  onCloseMobile?.();
+                }}
                 className="flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm text-[#8e8ea0] transition-colors hover:bg-[#2f2f2f] hover:text-red-400"
                 aria-label="Logout"
                 title="Logout"
@@ -231,7 +297,7 @@ const SideBar = ({ conversations = [], activeConversationId, onNewChat, onSelect
           onPointerUp={stopResizing}
           onPointerCancel={stopResizing}
           onKeyDown={handleResizeKeyDown}
-          className={`absolute -right-0.5 top-0 z-20 h-full w-1 cursor-col-resize touch-none outline-none transition-colors focus-visible:bg-violet-400 ${
+          className={`absolute -right-0.5 top-0 z-20 hidden h-full w-1 cursor-col-resize touch-none outline-none transition-colors focus-visible:bg-violet-400 md:block ${
             isResizing ? 'bg-violet-400/70' : 'hover:bg-violet-400/60'
           }`}
         />

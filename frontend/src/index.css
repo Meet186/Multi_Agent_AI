@@ -1,5 +1,146 @@
 @import "tailwindcss";
 
+.agentx-app {
+  height: 100vh;
+  height: 100dvh;
+  color-scheme: dark;
+  --chat-accent: #19c37d;
+  --chat-accent-hover: #17b071;
+}
+
+.agentx-app[data-chat-accent="blue"] {
+  --chat-accent: #2563eb;
+  --chat-accent-hover: #1d4ed8;
+}
+
+.agentx-app[data-chat-accent="violet"] {
+  --chat-accent: #7c3aed;
+  --chat-accent-hover: #6d28d9;
+}
+
+.agentx-app[data-chat-accent="rose"] {
+  --chat-accent: #e11d48;
+  --chat-accent-hover: #be123c;
+}
+
+.agentx-app[data-chat-accent="amber"] {
+  --chat-accent: #b45309;
+  --chat-accent-hover: #92400e;
+}
+
+.agentx-app [class~="bg-[#19c37d]"] {
+  background-color: var(--chat-accent) !important;
+}
+
+.agentx-app [class~="hover:bg-[#17b071]"]:hover,
+.agentx-app [class~="disabled:hover:bg-[#19c37d]"]:disabled:hover {
+  background-color: var(--chat-accent-hover) !important;
+}
+
+.agentx-app [class~="text-[#19c37d]"] {
+  color: var(--chat-accent) !important;
+}
+
+.agentx-app [class~="border-[#19c37d]"] {
+  border-color: var(--chat-accent) !important;
+}
+
+.agentx-app [class~="focus-within:border-[#19c37d]"]:focus-within {
+  border-color: var(--chat-accent) !important;
+}
+
+.agentx-app [class~="bg-[#19c37d]/10"] {
+  background-color: color-mix(in srgb, var(--chat-accent) 10%, transparent) !important;
+}
+
+.agentx-app [class~="border-[#19c37d]/20"] {
+  border-color: color-mix(in srgb, var(--chat-accent) 20%, transparent) !important;
+}
+
+.agentx-app [class~="border-[#19c37d]/30"] {
+  border-color: color-mix(in srgb, var(--chat-accent) 30%, transparent) !important;
+}
+
+.agentx-app [class~="focus-visible:ring-[#19c37d]/70"]:focus-visible {
+  --tw-ring-color: color-mix(in srgb, var(--chat-accent) 70%, transparent);
+}
+
+.agentx-app[data-theme="light"] {
+  color-scheme: light;
+}
+
+.agentx-app[data-theme="light"] [class~="bg-[#212121]"] {
+  background-color: #f8fafc !important;
+}
+
+.agentx-app[data-theme="light"] [class~="bg-[#2a2a2a]"],
+.agentx-app[data-theme="light"] [class~="bg-[#2f2f2f]"],
+.agentx-app[data-theme="light"] [class~="bg-[#262626]"],
+.agentx-app[data-theme="light"] [class~="bg-[#3f3f3f]"] {
+  background-color: #eef2f6 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="bg-[#171717]"],
+.agentx-app[data-theme="light"] [class~="bg-[#202421]"] {
+  background-color: #ffffff !important;
+}
+
+.agentx-app[data-theme="light"] [class~="bg-[#252525]"],
+.agentx-app[data-theme="light"] [class~="bg-[#323232]"] {
+  background-color: #e8edf2 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="hover:bg-[#2f2f2f]"]:hover,
+.agentx-app[data-theme="light"] [class~="hover:bg-[#3f3f3f]"]:hover,
+.agentx-app[data-theme="light"] [class~="hover:bg-[#323232]"]:hover {
+  background-color: #e2e8f0 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="text-[#ececf1]"] {
+  color: #172033 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="text-[#c5c5d2]"] {
+  color: #475569 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="text-[#8e8ea0]"],
+.agentx-app[data-theme="light"] [class~="text-[#6e6e80]"],
+.agentx-app[data-theme="light"] [class~="text-[#a0a0ad]"],
+.agentx-app[data-theme="light"] [class~="text-[#e5e7eb]"] {
+  color: #64748b !important;
+}
+
+.agentx-app[data-theme="light"] [class~="border-[#3f3f3f]"],
+.agentx-app[data-theme="light"] [class~="border-[#565869]"],
+.agentx-app[data-theme="light"] [class~="border-[#565656]"],
+.agentx-app[data-theme="light"] [class~="border-[#303030]"],
+.agentx-app[data-theme="light"] [class~="border-[#2f2f2f]"],
+.agentx-app[data-theme="light"] [class~="border-[#ececf1]"] {
+  border-color: #d7dee8 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="hover:border-[#565869]"]:hover {
+  border-color: #b8c2d0 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="hover:text-white"]:hover {
+  color: #172033 !important;
+}
+
+.agentx-app[data-theme="light"] [class~="text-white"]:not([class~="bg-[#5436da]"]):not([class~="bg-red-500"]):not([class~="bg-red-600"]):not(.chat-accent-check) {
+  color: #172033 !important;
+}
+
+.agentx-app[data-theme="light"] .bg-\[\#19c37d\] .text-white {
+  color: #ffffff !important;
+}
+
+.agentx-app[data-theme="light"] .react-loading-skeleton {
+  --base-color: #e2e8f0 !important;
+  --highlight-color: #f8fafc !important;
+}
+
 /* Markdown content styling for code blocks */
 .markdown-content pre {
   margin: 0;

@@ -2,6 +2,7 @@ import axios from "axios";
 import { unlink } from "fs/promises";
 import { graph } from "../graph/graph.js";
 import { addMessage } from "../config/memory.js";
+import { checkAgentLimit } from "../config/agentLimit.js";
 import {
     completeAgentProgress,
     getAgentProgress,
@@ -9,8 +10,25 @@ import {
     updateAgentProgress,
 } from "../config/agentProgress.js";
 
+const agentLabels = {
+    auto: "Auto",
+    chat: "Chat",
+    search: "Search",
+    coding: "Code",
+    pdf: "PDF",
+    pdfRag: "PDF Chat",
+    ppt: "PPT",
+    vision: "Image",
+};
+
+const isAgentCreatorQuestion = (prompt) => (
+    /\bwho\s+(?:build|built|create|created|make|made|develop|developed)\s+(?:you|agentx|this agent|this app)\b/i.test(prompt)
+    || /\bwho\s+(?:is|are)\s+(?:your|the)\s+(?:creator|creators|builder|builders|developer|developers)\b/i.test(prompt)
+);
+
 export const agent = async (req, res) => {
     let stage = "validating the request";
+    let rateLimit;
     const progressId = req.body?.progressId;
     const uploadedFiles = Object.values(req.files || {}).flat();
     const files = req.files?.images || [];
@@ -33,6 +51,52 @@ export const agent = async (req, res) => {
             return res.status(400).json({ message: "The selected agent is not supported." });
         }
 
+        const userId = req.headers["x-user-id"];
+        if (typeof userId !== "string" || !userId.trim()) {
+            return res.status(401).json({
+                code: "AUTHENTICATED_USER_REQUIRED",
+                message: "Sign in before sending a request to an agent.",
+            });
+        }
+
+        try {
+            rateLimit = await checkAgentLimit(userId, agent);
+        } catch (error) {
+            console.error("Agent rate limit check failed:", error);
+            return res.status(503).json({
+                code: "AGENT_RATE_LIMIT_UNAVAILABLE",
+                message: "Agent rate limits are temporarily unavailable. Please try again shortly.",
+            });
+        }
+
+        res.set({
+            "RateLimit-Limit": String(rateLimit.limit),
+            "RateLimit-Remaining": String(rateLimit.remaining),
+            "RateLimit-Reset": String(rateLimit.resetAfterSeconds),
+        });
+        if (!rateLimit.allowed) {
+            const retryAfterSeconds = Math.max(1, rateLimit.resetAfterSeconds);
+            const retryAfterMinutes = Math.ceil(retryAfterSeconds / 60);
+            const retryAfter = retryAfterSeconds >= 60
+                ? `${retryAfterMinutes} minute${retryAfterMinutes === 1 ? "" : "s"}`
+                : `${retryAfterSeconds} second${retryAfterSeconds === 1 ? "" : "s"}`;
+            const agentName = agentLabels[agent] || "Selected";
+            res.set("Retry-After", String(retryAfterSeconds));
+            return res.status(429).json({
+                code: "AGENT_RATE_LIMIT_EXCEEDED",
+                message: `The ${agentName} agent's request limit has been reached. Please try again in ${retryAfter}.`,
+                agent,
+                limit: rateLimit.limit,
+                retryAfterSeconds,
+                rateLimit: {
+                    limit: rateLimit.limit,
+                    remaining: 0,
+                    resetAfterSeconds: retryAfterSeconds,
+                    resetAt: rateLimit.resetAt,
+                },
+            });
+        }
+
         startAgentProgress(progressId);
         updateAgentProgress(progressId, "Preparing your request");
         stage = "saving the user message";
@@ -53,16 +117,29 @@ export const agent = async (req, res) => {
         stage = "updating the user message cache";
         await addMessage(conversationId, "user", prompt);
 
-        stage = "running the agent graph";
-        updateAgentProgress(progressId, "Analyzing your request");
-        const result = await graph.invoke({
-            prompt,
-            conversationId,
-            agent,
-            file,
-            files,
-            progressId,
-        });
+        let result;
+        if (!file && files.length === 0 && isAgentCreatorQuestion(prompt)) {
+            stage = "answering who built AgentX";
+            updateAgentProgress(progressId, "Answering who built AgentX");
+            result = {
+                aiResponse: "I was built by Meet Solanki and Khushi Patil, with contributions from the open-source community.",
+                images: [],
+                artifacts: [],
+                agent: "chat",
+                detectedIntent: "about_agent",
+            };
+        } else {
+            stage = "running the agent graph";
+            updateAgentProgress(progressId, "Analyzing your request");
+            result = await graph.invoke({
+                prompt,
+                conversationId,
+                agent,
+                file,
+                files,
+                progressId,
+            });
+        }
 
         stage = "validating the agent response";
         const response = result.aiResponse;
@@ -96,6 +173,7 @@ export const agent = async (req, res) => {
             artifacts,
             agent: result.agent ?? null,
             detectedIntent: result.detectedIntent ?? null,
+            rateLimit,
         });
 
     } catch (error) {
@@ -113,16 +191,22 @@ export const agent = async (req, res) => {
                 code: "OPENROUTER_IN_FLIGHT_LIMIT",
                 message: `OpenRouter's in-flight request budget is temporarily exhausted. Wait at least ${retryAfterSeconds} seconds, reduce concurrent requests, or add credits to raise the limit.`,
                 retryAfterSeconds,
+                rateLimit,
             });
         }
-        if (error?.metadata?.reason === "weight_exceeds_budget") {
+        if (
+            error?.metadata?.reason === "weight_exceeds_budget"
+            || error?.metadata?.limit_source === "openrouter_credits"
+        ) {
             return res.status(402).json({
                 code: "OPENROUTER_CREDITS_INSUFFICIENT",
-                message: "OpenRouter cannot reserve enough remaining credits for this request. Add credits, reduce the prompt or output-token limit, or configure GROQ_API_KEY to enable automatic fallback.",
+                message: "OpenRouter cannot reserve enough credits for this request. Add credits, reduce the prompt or output-token limit, or configure GROQ_API_KEY for automatic fallback.",
+                rateLimit,
             });
         }
 
         const response = { message: "Unable to generate an agent response." };
+        if (rateLimit) response.rateLimit = rateLimit;
         if (process.env.NODE_ENV !== "production") {
             response.stage = stage;
             response.detail = error.message;
