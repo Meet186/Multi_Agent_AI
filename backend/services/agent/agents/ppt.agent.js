@@ -2,6 +2,7 @@ import { getModel } from "../config/llmModels.js";
 import generatePpt from "../utils/generatePPT.js";
 import { getFromS3 } from "../utils/getFromS3.js";
 import { uploadToS3 } from "../utils/uploadToS3.js";
+import { updateAgentProgress } from "../config/agentProgress.js";
 
 const VALID_SLIDE_TYPES = [
     "title",
@@ -429,12 +430,16 @@ Generate the complete professional presentation now.
 }
 
 export const pptAgent = async (state) => {
+    updateAgentProgress(state.progressId, "Drafting the presentation content");
     const llm = await getModel("ppt");
     let lastError = null;
     let pptData = null;
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
         try {
+            if (attempt > 0) {
+                updateAgentProgress(state.progressId, "Refining the slide content");
+            }
             const prompt = buildPrompt(state.prompt, lastError);
 
             const res = await llm.invoke(prompt);
@@ -488,6 +493,7 @@ export const pptAgent = async (state) => {
     }
 
     try {
+        updateAgentProgress(state.progressId, "Building the PowerPoint file");
         const diagramCount = pptData.slides.filter((slide) =>
             ["process", "diagram", "timeline"].includes(slide.type)
         ).length;
@@ -497,6 +503,7 @@ export const pptAgent = async (state) => {
         }
 
         const filename = `ppt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pptx`;
+        updateAgentProgress(state.progressId, "Saving the PowerPoint file");
         await uploadToS3(
             filename,
             pptBuffer,

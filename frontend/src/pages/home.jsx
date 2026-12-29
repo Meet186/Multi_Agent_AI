@@ -32,6 +32,13 @@ const shouldAutoOpenArtifact = (artifact, prompt = '') => {
     return hasHtmlPreview || isProjectRequest;
 };
 
+const isImageGenerationRequest = (prompt, agent) => (
+    agent === 'vision'
+    || (agent === 'auto'
+        && /\b(generate|create|make|draw|paint|illustrate)\b/i.test(prompt)
+        && /\b(image|picture|photo|illustration|artwork|wallpaper|portrait|logo)\b/i.test(prompt))
+);
+
 // Dashboard Component
 const Dashboard = ({ userData }) => {
     const dispatch = useDispatch();
@@ -39,8 +46,8 @@ const Dashboard = ({ userData }) => {
     const { messages } = useSelector((state) => state.message);
     const [artifact, setArtifact] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
-    const [thinkingSince, setThinkingSince] = useState(null);
-    const [thinkingTask, setThinkingTask] = useState('');
+    const [thinkingActivity, setThinkingActivity] = useState('');
+    const [showImageGenerationSkeleton, setShowImageGenerationSkeleton] = useState(false);
 
     // Load conversations on mount
     useEffect(() => {
@@ -113,12 +120,8 @@ const Dashboard = ({ userData }) => {
         let conversation = selectedConversation;
         let visibleMessages = messages;
         setIsLoading(true);
-        setThinkingSince(Date.now());
-        const requestText = message.trim().replace(/\s+/g, ' ');
-        const taskSummary = requestText.length > 100 ? `${requestText.slice(0, 97)}...` : requestText;
-        setThinkingTask(taskSummary || (file
-            ? `Reading ${file.name}`
-            : `Analyzing ${images.length} uploaded image${images.length === 1 ? '' : 's'}`));
+        setThinkingActivity('Analyzing your request');
+        setShowImageGenerationSkeleton(isImageGenerationRequest(message, agent));
 
         try {
             if (!conversation) {
@@ -152,6 +155,7 @@ const Dashboard = ({ userData }) => {
                 agent,
                 images,
                 file,
+                onProgress: setThinkingActivity,
             });
             console.info('[AgentX] Routed to agent:', response.agent || 'unknown');
 
@@ -197,13 +201,13 @@ const Dashboard = ({ userData }) => {
             const errorMessage = {
                 id: `local-${Date.now()}-${Math.random().toString(36).slice(2)}`,
                 role: 'assistant',
-                content: 'Sorry, I encountered an error. Please try again.'
+                content: error.response?.data?.message || 'Sorry, I encountered an error. Please try again.'
             };
             dispatch(setMessages([...visibleMessages, errorMessage]));
         } finally {
             setIsLoading(false);
-            setThinkingSince(null);
-            setThinkingTask('');
+            setThinkingActivity('');
+            setShowImageGenerationSkeleton(false);
         }
     };
 
@@ -229,8 +233,8 @@ const Dashboard = ({ userData }) => {
                 <ChatArea
                     onSendMessage={handleSendMessage}
                     isLoading={isLoading}
-                    thinkingSince={thinkingSince}
-                    thinkingTask={thinkingTask}
+                    thinkingActivity={thinkingActivity}
+                    showImageGenerationSkeleton={showImageGenerationSkeleton}
                     userData={userData}
                     onArtifactSelect={setArtifact}
                 />

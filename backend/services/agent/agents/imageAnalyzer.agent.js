@@ -2,9 +2,11 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { getModel } from "../config/llmModels.js";
 import fs from "fs/promises";
+import { updateAgentProgress } from "../config/agentProgress.js";
 
 export const imageAnalyzer = async (state) => {
     try {
+        updateAgentProgress(state.progressId, "Preparing the uploaded image");
         // Initialize vision model
         const llm = await getModel("imageAnalyzer");
 
@@ -132,6 +134,7 @@ professional image analysis.
         ];
 
         // Invoke vision model
+        updateAgentProgress(state.progressId, "Analyzing the uploaded image");
         const response = await llm.invoke(message);
 
         // Return agent result

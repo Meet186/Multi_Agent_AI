@@ -1,4 +1,5 @@
 import { getModel } from "../config/llmModels.js";
+import { updateAgentProgress } from "../config/agentProgress.js";
 
 const supportedAgents = new Set(["chat", "search", "coding", "pdf", "pdfrag", "ppt", "vision"]);
 
@@ -7,20 +8,33 @@ const logSelectedAgent = (agent) => {
     return agent;
 };
 
+const selectAgent = (state, agent) => {
+    const activities = {
+        chat: "Preparing a response",
+        search: "Searching the web",
+        coding: "Planning the code changes",
+        pdf: "Preparing PDF content",
+        pdfRag: "Reading the PDF",
+        ppt: "Planning presentation slides",
+        vision: "Preparing image generation",
+        imageAnalyzer: "Analyzing the uploaded image",
+    };
+    updateAgentProgress(state.progressId, activities[agent] || "Preparing a response");
+    return {
+        ...state,
+        agent: logSelectedAgent(agent),
+    };
+};
+
 export const router = async (state) => {
+    updateAgentProgress(state.progressId, "Analyzing your request");
     const mimeType = state.file?.mimetype ?? state.file?.mimeType;
     if (mimeType === "application/pdf") {
-        return {
-            ...state,
-            agent: logSelectedAgent("pdfRag")
-        };
+        return selectAgent(state, "pdfRag");
     }
 
     if (mimeType?.startsWith("image/")) {
-        return {
-            ...state,
-            agent: "imageAnalyzer"
-        };
+        return selectAgent(state, "imageAnalyzer");
     }
 
     const requestedAgent = state.agent?.trim().toLowerCase();
@@ -28,22 +42,23 @@ export const router = async (state) => {
         if (!supportedAgents.has(requestedAgent)) {
             throw new Error(`Unsupported agent selection: ${requestedAgent}`);
         }
-        return {
-            ...state,
-            agent: logSelectedAgent(requestedAgent === "pdfrag" ? "pdfRag" : requestedAgent)
-        }
+        return selectAgent(state, requestedAgent === "pdfrag" ? "pdfRag" : requestedAgent);
     }
 
     const prompt = state.prompt.toLowerCase();
     const requestsWebProject = /\b(create|build|make|implement|generate)\b/.test(prompt)
         && /\b(calculator|converter|html|css|javascript|react|vite|website|web\s?page|web\s?app)\b/.test(prompt);
     if (requestsWebProject) {
-        return {
-            ...state,
-            agent: logSelectedAgent("coding")
-        };
+        return selectAgent(state, "coding");
     }
 
+    const requestsImageGeneration = /\b(generate|create|make|draw|paint|illustrate)\b/.test(prompt)
+        && /\b(image|picture|photo|illustration|artwork|wallpaper|portrait|logo)\b/.test(prompt);
+    if (requestsImageGeneration) {
+        return selectAgent(state, "vision");
+    }
+
+    updateAgentProgress(state.progressId, "Choosing the best agent");
     const llm = await getModel("router")
     const routingPrompt = `
 You are an intelligent agent router for AgentX.
@@ -85,8 +100,5 @@ User prompt: ${state.prompt}
 
 
     const selectedAgent = response.content.trim().toLowerCase();
-    return {
-        ...state,
-        agent: logSelectedAgent(selectedAgent),
-    }
+    return selectAgent(state, selectedAgent);
 }

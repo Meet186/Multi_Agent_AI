@@ -21,7 +21,7 @@ const agents = [
   { id: 'vision', name: 'Image', icon: HiOutlinePhoto, color: '#ec4899', description: 'Image generation' },
 ];
 
-const ChatArea = ({ onSendMessage, isLoading = false, thinkingSince, thinkingTask, userData, onArtifactSelect }) => {
+const ChatArea = ({ onSendMessage, isLoading = false, thinkingActivity, showImageGenerationSkeleton, userData, onArtifactSelect }) => {
   const [input, setInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [voiceError, setVoiceError] = useState('');
@@ -219,8 +219,8 @@ const ChatArea = ({ onSendMessage, isLoading = false, thinkingSince, thinkingTas
       <div className="flex-1 overflow-y-auto px-4 py-6">
         <MessagesList
           isLoading={isLoading}
-          thinkingSince={thinkingSince}
-          thinkingTask={thinkingTask}
+          thinkingActivity={thinkingActivity}
+          showImageGenerationSkeleton={showImageGenerationSkeleton}
           userData={userData}
           onPromptSelect={setInput}
           onArtifactSelect={onArtifactSelect}

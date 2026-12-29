@@ -3,9 +3,11 @@ import { getModel } from "../config/llmModels.js";
 import generatePdf from "../utils/generatePdf.js";
 import { getFromS3 } from "../utils/getFromS3.js";
 import { uploadToS3 } from "../utils/uploadToS3.js";
+import { updateAgentProgress } from "../config/agentProgress.js";
 
 export const pdfAgent = async (state) => {
     try {
+        updateAgentProgress(state.progressId, "Writing the PDF content");
         // 1. Initialize LLM
         const llm = await getModel("pdf");
 
@@ -132,6 +134,7 @@ ${state.prompt}
             : validDiagrams.slice(0, 3);
 
         // 4. Generate PDF
+        updateAgentProgress(state.progressId, "Building the PDF file");
         const pdfBuffer = await generatePdf({ ...data, diagrams });
 
         if (!Buffer.isBuffer(pdfBuffer) || pdfBuffer.length === 0) {
@@ -144,6 +147,7 @@ ${state.prompt}
             .slice(2, 8)}.pdf`;
 
         // 6. Upload PDF to AWS S3
+        updateAgentProgress(state.progressId, "Saving the PDF file");
         await uploadToS3(
             filename,
             pdfBuffer,

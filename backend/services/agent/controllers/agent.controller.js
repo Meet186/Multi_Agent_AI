@@ -2,9 +2,16 @@ import axios from "axios";
 import { unlink } from "fs/promises";
 import { graph } from "../graph/graph.js";
 import { addMessage } from "../config/memory.js";
+import {
+    completeAgentProgress,
+    getAgentProgress,
+    startAgentProgress,
+    updateAgentProgress,
+} from "../config/agentProgress.js";
 
 export const agent = async (req, res) => {
     let stage = "validating the request";
+    const progressId = req.body?.progressId;
     const uploadedFiles = Object.values(req.files || {}).flat();
     const files = req.files?.images || [];
     const file = req.files?.file?.[0] || files[0];
@@ -26,6 +33,8 @@ export const agent = async (req, res) => {
             return res.status(400).json({ message: "The selected agent is not supported." });
         }
 
+        startAgentProgress(progressId);
+        updateAgentProgress(progressId, "Preparing your request");
         stage = "saving the user message";
         const attachments = file
             ? [{
@@ -45,12 +54,14 @@ export const agent = async (req, res) => {
         await addMessage(conversationId, "user", prompt);
 
         stage = "running the agent graph";
+        updateAgentProgress(progressId, "Analyzing your request");
         const result = await graph.invoke({
             prompt,
             conversationId,
             agent,
             file,
             files,
+            progressId,
         });
 
         stage = "validating the agent response";
@@ -89,6 +100,28 @@ export const agent = async (req, res) => {
 
     } catch (error) {
         console.error(`Agent request failed while ${stage}:`, error);
+        if (error?.metadata?.reason === "in_flight_budget_exhausted") {
+            const retryAfterHeader = error.headers?.["retry-after"]
+                || error.headers?.["Retry-After"]
+                || error.metadata?.headers?.["Retry-After"];
+            const parsedRetryAfter = Number.parseInt(retryAfterHeader, 10);
+            const retryAfterSeconds = Number.isFinite(parsedRetryAfter) && parsedRetryAfter > 0
+                ? parsedRetryAfter
+                : 120;
+            res.set("Retry-After", String(retryAfterSeconds));
+            return res.status(429).json({
+                code: "OPENROUTER_IN_FLIGHT_LIMIT",
+                message: `OpenRouter's in-flight request budget is temporarily exhausted. Wait at least ${retryAfterSeconds} seconds, reduce concurrent requests, or add credits to raise the limit.`,
+                retryAfterSeconds,
+            });
+        }
+        if (error?.metadata?.reason === "weight_exceeds_budget") {
+            return res.status(402).json({
+                code: "OPENROUTER_CREDITS_INSUFFICIENT",
+                message: "OpenRouter cannot reserve enough remaining credits for this request. Add credits, reduce the prompt or output-token limit, or configure GROQ_API_KEY to enable automatic fallback.",
+            });
+        }
+
         const response = { message: "Unable to generate an agent response." };
         if (process.env.NODE_ENV !== "production") {
             response.stage = stage;
@@ -96,6 +129,7 @@ export const agent = async (req, res) => {
         }
         return res.status(500).json(response);
     } finally {
+        completeAgentProgress(progressId);
         for (const uploadedFile of uploadedFiles) {
             try {
                 await unlink(uploadedFile.path);
@@ -106,4 +140,13 @@ export const agent = async (req, res) => {
             }
         }
     }
+};
+
+export const agentProgress = (req, res) => {
+    const progress = getAgentProgress(req.params.progressId);
+    res.set("Cache-Control", "no-store");
+    return res.json(progress || {
+        activity: "Connecting to the agent",
+        done: false,
+    });
 };

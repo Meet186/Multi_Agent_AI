@@ -12,4 +12,5 @@ export const agentState = Annotation.Root({
     type: Annotation(),
     file : Annotation(),
     files: Annotation(),
+    progressId: Annotation(),
 });

@@ -7,6 +7,35 @@ let gemini;
 let grok;
 const deepseekModels = new Map();
 
+const isOpenRouterBudgetError = (error) => (
+    error?.metadata?.reason === "in_flight_budget_exhausted"
+    || error?.metadata?.reason === "weight_exceeds_budget"
+);
+
+const withGroqFallback = (model, fallbackFactory) => ({
+    invoke: async (...args) => {
+        try {
+            return await model.invoke(...args);
+        } catch (error) {
+            if (!isOpenRouterBudgetError(error) || !process.env.GROQ_API_KEY) {
+                throw error;
+            }
+
+            console.warn("[LLM fallback] OpenRouter budget unavailable; retrying with Groq.");
+            try {
+                return await fallbackFactory().invoke(...args);
+            } catch (fallbackError) {
+                console.error("[LLM fallback] Groq request failed:", fallbackError);
+                throw error;
+            }
+        }
+    },
+    withStructuredOutput: (...args) => withGroqFallback(
+        model.withStructuredOutput(...args),
+        () => getGroq().withStructuredOutput(...args),
+    ),
+});
+
 const getGroq = () => {
     if (!groq) {
         groq = new ChatGroq({ model: "openai/gpt-oss-120b" });
@@ -49,21 +78,21 @@ const getDeepseek = (maxTokens = 2500) => {
 export const getModel = async (agent) => {
     switch (agent) {
         case "chat":
-            return getGrok();
+            return withGroqFallback(getGrok(), () => getGroq());
         case "search":
-            return getGrok();
+            return withGroqFallback(getGrok(), () => getGroq());
         case "image":
             return getGemini();
         case "pdf":
         case "pdfRag":
-            return getDeepseek()
+            return withGroqFallback(getDeepseek(), () => getGroq());
         case "ppt":
-            return getDeepseek(6000);
+            return withGroqFallback(getDeepseek(6000), () => getGroq());
         case "coding":
-            return getDeepseek();
+            return withGroqFallback(getDeepseek(), () => getGroq());
         case "imageAnalyzer":
             return getGemini();
         default:
-            return getDeepseek();
+            return withGroqFallback(getDeepseek(), () => getGroq());
     }
 };
